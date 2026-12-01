@@ -46,7 +46,7 @@ test('search route returns 502 when kakao responds non-200', async () => {
 
 test('search route maps kakao documents', async () => {
   vi.stubEnv('KAKAO_REST_API_KEY', 'k')
-  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
     Response.json({ documents: [{ title: '데미안', authors: ['헤세'], publisher: 'p', isbn: '9788937460449', thumbnail: '' }] }),
   )
   vi.stubGlobal('fetch', fetchMock)
