@@ -96,7 +96,7 @@ export default function NoteBoard({ notes, publicIds, onOpen, onSaved, className
               {publicIds.has(n.id) && <span title="공개 중">🔗</span>}
             </span>
             {n.quote && <span className="whitespace-pre-wrap break-words italic leading-snug">{n.quote}</span>}
-            {n.thought && <span className="line-clamp-3 leading-snug">{n.thought}</span>}
+            {n.thought && <span className="whitespace-pre-wrap break-words leading-snug">{n.thought}</span>}
           </FitText>
         </div>
       ))}

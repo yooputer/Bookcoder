@@ -69,7 +69,7 @@ export default function NoteList({ notes, publicIds, onOpen, className = '' }: P
                 {publicIds.has(n.id) && <span title="공개 중">🔗</span>}
               </span>
               {n.quote && <span className="whitespace-pre-wrap break-words italic">{n.quote}</span>}
-              {n.thought && <span className="line-clamp-4">{n.thought}</span>}
+              {n.thought && <span className="whitespace-pre-wrap break-words">{n.thought}</span>}
             </button>
           </li>
         ))}

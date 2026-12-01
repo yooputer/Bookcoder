@@ -144,7 +144,7 @@ export default function ReflectForm({ bookId, initial, notes }: { bookId: string
                     {n.quote ? (
                       <span className="block whitespace-pre-wrap break-words italic">{n.quote}</span>
                     ) : (
-                      <span className="line-clamp-3">{n.thought}</span>
+                      <span className="block whitespace-pre-wrap break-words">{n.thought}</span>
                     )}
                   </button>
                 </li>

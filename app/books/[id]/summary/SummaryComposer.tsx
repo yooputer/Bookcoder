@@ -171,7 +171,7 @@ function NoteChip({ n }: { n: Note }) {
         {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
       </span>
       {n.quote && <span className="block whitespace-pre-wrap break-words italic">{n.quote}</span>}
-      {n.thought && <span className="line-clamp-2">{n.thought}</span>}
+      {n.thought && <span className="block whitespace-pre-wrap break-words">{n.thought}</span>}
     </span>
   )
 }
