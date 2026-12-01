@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { ALL_TAGS, tagLabel } from '@/lib/tags'
+import { inkFor } from '@/lib/palette'
 import type { Note } from '@/lib/types'
 
 type Props = { notes: Note[]; publicIds: Set<string>; onOpen(n: Note): void; className?: string }
@@ -59,7 +60,7 @@ export default function NoteList({ notes, publicIds, onOpen, className = '' }: P
             <button
               onClick={() => onOpen(n)}
               className="flex min-h-28 w-full flex-col gap-1 rounded-sm p-3 text-left text-sm shadow-md"
-              style={{ background: n.color }}
+              style={{ background: n.color, color: inkFor(n.color) }}
             >
               <span className="flex items-center gap-1 text-xs font-semibold">
                 {n.tag && <span>{tagLabel(n.tag)}</span>}
@@ -67,7 +68,7 @@ export default function NoteList({ notes, publicIds, onOpen, className = '' }: P
                 {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
                 {publicIds.has(n.id) && <span title="공개 중">🔗</span>}
               </span>
-              {n.quote && <span className="line-clamp-4 border-l-2 border-black/30 pl-2 italic">{n.quote}</span>}
+              {n.quote && <span className="line-clamp-4 border-l-2 border-current/40 pl-2 italic">{n.quote}</span>}
               {n.thought && <span className="line-clamp-4">{n.thought}</span>}
             </button>
           </li>

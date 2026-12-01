@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { MAX_NOTES } from '@/lib/note'
 import type { Palette } from '@/lib/palette'
 import type { Book, Note } from '@/lib/types'
+import NoteBoard from './NoteBoard'
 import NoteList from './NoteList'
 import NoteSheet from './NoteSheet'
 
@@ -35,7 +36,7 @@ export default function BookView({ book, initialNotes, palette, publicIds }: Pro
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
+    <div className="flex min-h-[calc(100dvh-3rem)] flex-col md:h-[calc(100dvh-3rem)] md:overflow-hidden">
       <header className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3">
         <Cover book={book} className="!w-10 shrink-0" />
         <div className="min-w-0 flex-1">
@@ -52,7 +53,8 @@ export default function BookView({ book, initialNotes, palette, publicIds }: Pro
         <Link href={`/books/${book.id}/summary`} className="chip">요약 페이지</Link>
       </div>
 
-      <NoteList notes={notes} publicIds={pub} onOpen={setEditing} />
+      <NoteList notes={notes} publicIds={pub} onOpen={setEditing} className="md:hidden" />
+      <NoteBoard notes={notes} publicIds={pub} onOpen={setEditing} onSaved={onSaved} className="hidden md:block" />
 
       <button
         onClick={() => !full && setEditing(null)}

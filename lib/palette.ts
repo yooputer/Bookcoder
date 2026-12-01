@@ -21,3 +21,12 @@ export function removeColor(p: Palette, hex: string): Palette {
 export function setDefault(p: Palette, hex: string): Palette {
   return p.palette.includes(hex) ? { ...p, default_color: hex } : p
 }
+
+// Readable text color for a note background (WCAG relative luminance).
+export function inkFor(hex: string): '#ffffff' | '#1f1f1f' {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18 ? '#ffffff' : '#1f1f1f'
+}

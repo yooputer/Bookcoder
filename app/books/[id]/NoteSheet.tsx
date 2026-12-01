@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { isNoteEmpty, nextSlot, type Rect } from '@/lib/note'
 import type { Palette } from '@/lib/palette'
@@ -28,6 +28,12 @@ export default function NoteSheet({ bookId, palette, note, publicIds, existing, 
   const [thought, setThought] = useState(note?.thought ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const empty = isNoteEmpty({ tag, quote, thought })
   const pageNum = parseInt(page, 10)
