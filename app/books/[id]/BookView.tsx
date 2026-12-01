@@ -1,0 +1,83 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import Cover from '@/app/Cover'
+import { createClient } from '@/lib/supabase/client'
+import { MAX_NOTES } from '@/lib/note'
+import type { Palette } from '@/lib/palette'
+import type { Book, Note } from '@/lib/types'
+import NoteList from './NoteList'
+import NoteSheet from './NoteSheet'
+
+type Props = { book: Book; initialNotes: Note[]; palette: Palette; publicIds: string[] }
+
+export default function BookView({ book, initialNotes, palette, publicIds }: Props) {
+  const router = useRouter()
+  const [notes, setNotes] = useState(initialNotes)
+  const [status, setStatus] = useState(book.status)
+  // undefined = closed, null = new note, Note = editing
+  const [editing, setEditing] = useState<Note | null | undefined>(undefined)
+  const full = notes.length >= MAX_NOTES
+  const pub = new Set(publicIds)
+
+  async function toggleStatus() {
+    const next = status === 'reading' ? 'finished' : 'reading'
+    const { error } = await createClient().from('books').update({ status: next }).eq('id', book.id)
+    if (error) return alert('상태를 바꾸지 못했어요')
+    setStatus(next)
+    if (next === 'finished') router.push(`/books/${book.id}/reflect`)
+  }
+
+  function onSaved(n: Note) {
+    setNotes((ns) => (ns.some((x) => x.id === n.id) ? ns.map((x) => (x.id === n.id ? n : x)) : [...ns, n]))
+  }
+
+  return (
+    <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
+      <header className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3">
+        <Cover book={book} className="!w-10 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-bold">{book.title}</h1>
+          <p className="truncate text-xs text-neutral-500">{book.authors.join(', ')}</p>
+        </div>
+        <span className="text-xs tabular-nums text-neutral-500">{notes.length}/{MAX_NOTES}</span>
+      </header>
+      <div className="flex gap-2 overflow-x-auto px-4 py-2 text-sm">
+        <button onClick={toggleStatus} className="chip">
+          {status === 'reading' ? '다 읽었어요' : '다시 읽는 중으로'}
+        </button>
+        <Link href={`/books/${book.id}/reflect`} className="chip">마무리 질문</Link>
+        <Link href={`/books/${book.id}/summary`} className="chip">요약 페이지</Link>
+      </div>
+
+      <NoteList notes={notes} publicIds={pub} onOpen={setEditing} />
+
+      <button
+        onClick={() => !full && setEditing(null)}
+        disabled={full}
+        aria-label="포스트잇 추가"
+        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-6 z-30 h-14 w-14 rounded-full bg-neutral-900 text-3xl text-white shadow-lg disabled:opacity-30"
+      >
+        +
+      </button>
+      {full && (
+        <p className="fixed bottom-24 right-6 z-30 rounded bg-neutral-800 px-2 py-1 text-xs text-white">50장이 최대예요</p>
+      )}
+
+      {editing !== undefined && (
+        <NoteSheet
+          bookId={book.id}
+          palette={palette}
+          note={editing ?? undefined}
+          publicIds={pub}
+          existing={notes}
+          onClose={() => setEditing(undefined)}
+          onSaved={onSaved}
+          onDeleted={(id) => setNotes((ns) => ns.filter((x) => x.id !== id))}
+        />
+      )}
+    </div>
+  )
+}

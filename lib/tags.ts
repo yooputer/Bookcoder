@@ -1,6 +1,9 @@
 // Reaction tags. Stored in DB by key; labels live only here.
 // Draft wording (owner to confirm before launch) — deliberately not the reference product's copy.
-export const TAG_GROUPS = [
+export type Tag = { key: string; label: string }
+export type TagGroup = { key: string; label: string; tags: Tag[] }
+
+export const TAG_GROUPS: TagGroup[] = [
   {
     key: 'curious',
     label: '궁금',
@@ -29,11 +32,11 @@ export const TAG_GROUPS = [
       { key: 'bored', label: '지루함' },
     ],
   },
-] as const
+]
 
-const LABELS: Record<string, string> = Object.fromEntries(
-  TAG_GROUPS.flatMap((g) => g.tags.map((t) => [t.key, t.label])),
-)
+export const ALL_TAGS: Tag[] = TAG_GROUPS.flatMap((g) => g.tags)
+
+const LABELS: Record<string, string> = Object.fromEntries(ALL_TAGS.map((t) => [t.key, t.label]))
 
 export function tagLabel(key: string): string {
   return LABELS[key] ?? key
