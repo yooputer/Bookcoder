@@ -124,3 +124,19 @@ describe('schema, RLS, public summary', () => {
     expect(error).not.toBeNull()
   })
 })
+
+describe('last_noted_at', () => {
+  test('moving a note on the board does not count as writing in the book', async () => {
+    const a = await createUser()
+    const book = await addBook(a)
+    const { data: n } = await addNote(a, book, { tag: 'why' })
+    const before = (await a.from('books').select('last_noted_at').eq('id', book).single()).data!.last_noted_at
+    await new Promise((r) => setTimeout(r, 50))
+    await a.from('notes').update({ x: 40, y: 40, z: 9, rotation: 3 }).eq('id', n!.id)
+    const afterMove = (await a.from('books').select('last_noted_at').eq('id', book).single()).data!.last_noted_at
+    expect(afterMove).toBe(before)
+    await a.from('notes').update({ thought: '수정' }).eq('id', n!.id)
+    const afterEdit = (await a.from('books').select('last_noted_at').eq('id', book).single()).data!.last_noted_at
+    expect(afterEdit).not.toBe(before)
+  })
+})

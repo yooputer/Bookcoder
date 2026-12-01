@@ -13,3 +13,11 @@ export const REFLECTION_LABELS: Record<ReflectionField, string> = {
 
 export const TEXT_FIELDS = ['impressive', 'tell_others', 'remember'] as const
 export type TextField = (typeof TEXT_FIELDS)[number]
+
+type Answers = { emotions: string[]; recommend: boolean | null } & Partial<Record<TextField | 'recommend_to', string | null>>
+
+export function isAnswered(r: Answers, key: 'emotions' | TextField | 'recommend'): boolean {
+  if (key === 'emotions') return r.emotions.length > 0
+  if (key === 'recommend') return r.recommend !== null
+  return !!r[key]?.trim()
+}

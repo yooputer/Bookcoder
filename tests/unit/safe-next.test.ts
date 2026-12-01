@@ -11,3 +11,9 @@ test('safeNext blocks external and protocol-relative targets', () => {
   expect(safeNext('/\\evil.com')).toBe('/')
   expect(safeNext(undefined)).toBe('/')
 })
+
+test('safeNext blocks control-character tricks the URL parser strips', () => {
+  expect(safeNext('/\t/evil.com')).toBe('/')
+  expect(safeNext('/\n/evil.com')).toBe('/')
+  expect(safeNext('/%09/evil.com')).toBe('/%09/evil.com') // still-encoded stays a same-site path
+})

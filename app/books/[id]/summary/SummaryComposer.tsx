@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { inkFor } from '@/lib/palette'
-import { REFLECTION_LABELS, TEXT_FIELDS, type ReflectionField } from '@/lib/reflection'
+import { REFLECTION_LABELS, TEXT_FIELDS, isAnswered, type ReflectionField } from '@/lib/reflection'
 import { tagLabel } from '@/lib/tags'
 import type { Note, Reflection, SummaryPage } from '@/lib/types'
 
@@ -50,12 +50,12 @@ export default function SummaryComposer({ initial, notes, reflection }: Props) {
     save({ note_ids: next })
   }
 
-  const answered = GROUPS.filter(({ key }) => {
-    if (!reflection) return false
-    if (key === 'emotions') return reflection.emotions.length > 0
-    if (key === 'recommend') return reflection.recommend !== null
-    return !!reflection[key as keyof Reflection]
-  })
+  // show answered groups, plus any still-picked group so it can be unticked after its answer was cleared
+  const answered = GROUPS.filter(
+    ({ key, fields }) =>
+      (reflection && isAnswered(reflection, key as Parameters<typeof isAnswered>[1])) ||
+      fields.some((f) => page.reflection_fields.includes(f)),
+  )
 
   function toggleGroup(fields: ReflectionField[]) {
     const on = fields.every((f) => page.reflection_fields.includes(f))
@@ -117,7 +117,7 @@ export default function SummaryComposer({ initial, notes, reflection }: Props) {
                   />
                   <span className="flex flex-col">
                     <span className="text-sm font-medium">{REFLECTION_LABELS[fields[0]]}</span>
-                    <span className="line-clamp-2 text-sm text-neutral-600">{answerText(reflection!, key)}</span>
+                    <span className="line-clamp-2 text-sm text-neutral-600">{reflection ? answerText(reflection, key) || '(비어 있음)' : '(비어 있음)'}</span>
                   </span>
                 </label>
               </li>

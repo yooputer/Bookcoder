@@ -4,7 +4,7 @@ import { cache } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import Cover from '@/app/Cover'
 import { inkFor } from '@/lib/palette'
-import { REFLECTION_FIELDS, REFLECTION_LABELS } from '@/lib/reflection'
+import { REFLECTION_FIELDS, REFLECTION_LABELS, isAnswered } from '@/lib/reflection'
 import { tagLabel } from '@/lib/tags'
 
 type PublicSummary = {
@@ -39,6 +39,10 @@ export default async function PublicSummaryPage({ params }: { params: Promise<{ 
   const s = await load((await params).slug)
   if (!s) notFound()
   const r = s.reflection
+  const answers = { emotions: r.emotions ?? [], recommend: r.recommend ?? null, ...r }
+  const shown = REFLECTION_FIELDS.filter(
+    (f): f is 'emotions' | 'impressive' | 'tell_others' | 'remember' | 'recommend' => f !== 'recommend_to' && f in r && isAnswered(answers, f as never),
+  )
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-10 px-5 py-10">
@@ -50,9 +54,9 @@ export default async function PublicSummaryPage({ params }: { params: Promise<{ 
         </div>
       </header>
 
-      {Object.keys(r).length > 0 && (
+      {shown.length > 0 && (
         <section className="flex flex-col gap-6">
-          {REFLECTION_FIELDS.filter((f) => f !== 'recommend_to' && r[f] !== undefined && r[f] !== null).map((f) => (
+          {shown.map((f) => (
             <div key={f} className="flex flex-col gap-2">
               <h2 className="text-sm font-semibold text-neutral-500">{REFLECTION_LABELS[f]}</h2>
               {f === 'emotions' ? (
