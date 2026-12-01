@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import Moveable from 'react-moveable'
 import { createClient } from '@/lib/supabase/client'
 import { clampRect } from '@/lib/note'
@@ -74,7 +74,7 @@ export default function NoteBoard({ notes, publicIds, onOpen, onSaved, className
             bringToFront(n)
           }}
           onDoubleClick={() => onOpen(n)}
-          className="absolute flex cursor-grab select-none flex-col gap-[0.3em] overflow-hidden rounded-sm p-[0.6em] shadow-md"
+          className="absolute cursor-grab select-none overflow-hidden rounded-sm shadow-md"
           style={{
             left: `${n.x}%`,
             top: `${n.y}%`,
@@ -88,14 +88,16 @@ export default function NoteBoard({ notes, publicIds, onOpen, onSaved, className
             fontSize: 'clamp(9px, 9cqh, 16px)',
           }}
         >
-          <span className="flex items-center gap-1 text-[0.85em] font-semibold">
-            {n.tag && <span className="truncate">{tagLabel(n.tag)}</span>}
-            <span className="flex-1" />
-            {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
-            {publicIds.has(n.id) && <span title="공개 중">🔗</span>}
-          </span>
-          {n.quote && <span className="line-clamp-3 border-l-2 border-current/40 pl-[0.4em] italic leading-snug">{n.quote}</span>}
-          {n.thought && <span className="line-clamp-3 leading-snug">{n.thought}</span>}
+          <FitText>
+            <span className="flex items-center gap-1 text-[0.85em] font-semibold">
+              {n.tag && <span className="truncate">{tagLabel(n.tag)}</span>}
+              <span className="flex-1" />
+              {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
+              {publicIds.has(n.id) && <span title="공개 중">🔗</span>}
+            </span>
+            {n.quote && <span className="whitespace-pre-wrap break-words italic leading-snug">{n.quote}</span>}
+            {n.thought && <span className="line-clamp-3 leading-snug">{n.thought}</span>}
+          </FitText>
         </div>
       ))}
 
@@ -129,6 +131,42 @@ export default function NoteBoard({ notes, publicIds, onOpen, onSaved, className
           onRotateEnd={({ target, isDrag }) => isDrag && persist(selectedNote, target as HTMLElement)}
         />
       )}
+    </div>
+  )
+}
+
+// Shrinks text until the whole note content fits its box (so quotes are never cut with "…").
+// ponytail: below MIN_SCALE text would be unreadable, so the note scrolls instead.
+const MIN_SCALE = 0.5
+
+function FitText({ children }: { children: React.ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const el = inner.current!
+    const box = el.parentElement!
+    const fit = () => {
+      let lo = MIN_SCALE
+      let hi = 1
+      el.style.fontSize = '1em'
+      if (el.scrollHeight <= box.clientHeight) return
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) / 2
+        el.style.fontSize = `${mid}em`
+        if (el.scrollHeight <= box.clientHeight) lo = mid
+        else hi = mid
+      }
+      el.style.fontSize = `${lo}em`
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    return () => ro.disconnect()
+  })
+
+  return (
+    <div ref={inner} className="flex h-full flex-col gap-[0.3em] overflow-y-auto p-[0.6em]">
+      {children}
     </div>
   )
 }

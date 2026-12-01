@@ -88,7 +88,7 @@ export default async function PublicSummaryPage({ params }: { params: Promise<{ 
                 <span className="flex-1" />
                 {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
               </figcaption>
-              {n.quote && <blockquote className="border-l-2 border-current/40 pl-3 italic">{n.quote}</blockquote>}
+              {n.quote && <blockquote className="whitespace-pre-wrap break-words italic">{n.quote}</blockquote>}
               {n.thought && <p className="whitespace-pre-wrap">{n.thought}</p>}
             </figure>
           ))}

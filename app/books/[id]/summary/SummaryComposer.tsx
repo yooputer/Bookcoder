@@ -170,7 +170,8 @@ function NoteChip({ n }: { n: Note }) {
         <span className="flex-1" />
         {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
       </span>
-      <span className="line-clamp-2">{[n.quote, n.thought].filter(Boolean).join(' — ')}</span>
+      {n.quote && <span className="block whitespace-pre-wrap break-words italic">{n.quote}</span>}
+      {n.thought && <span className="line-clamp-2">{n.thought}</span>}
     </span>
   )
 }

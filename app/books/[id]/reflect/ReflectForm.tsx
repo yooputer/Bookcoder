@@ -141,7 +141,11 @@ export default function ReflectForm({ bookId, initial, notes }: { bookId: string
                       <span className="flex-1" />
                       {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
                     </span>
-                    <span className="line-clamp-3">{n.quote || n.thought}</span>
+                    {n.quote ? (
+                      <span className="block whitespace-pre-wrap break-words italic">{n.quote}</span>
+                    ) : (
+                      <span className="line-clamp-3">{n.thought}</span>
+                    )}
                   </button>
                 </li>
               ))}
