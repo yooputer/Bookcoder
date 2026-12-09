@@ -34,9 +34,7 @@ export const TAG_GROUPS: TagGroup[] = [
   },
 ]
 
-export const ALL_TAGS: Tag[] = TAG_GROUPS.flatMap((g) => g.tags)
-
-const LABELS: Record<string, string> = Object.fromEntries(ALL_TAGS.map((t) => [t.key, t.label]))
+const LABELS: Record<string, string> = Object.fromEntries(TAG_GROUPS.flatMap((g) => g.tags).map((t) => [t.key, t.label]))
 
 export function tagLabel(key: string): string {
   return LABELS[key] ?? key
