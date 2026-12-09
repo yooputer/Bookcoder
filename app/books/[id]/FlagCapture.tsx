@@ -1,8 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import QRCode from 'qrcode'
+import Camera from '@/app/Camera'
 import { createClient } from '@/lib/supabase/client'
-import { grabFrame, loadPhoto, readPage } from '@/lib/ocr'
+import { loadPhoto, readPage } from '@/lib/ocr'
+import { captureSession, collector, dataPhoto, joinCapture, say } from '@/lib/relay'
 import { TAG_GROUPS, tagLabel } from '@/lib/tags'
 import type { Flag } from '@/lib/types'
 import { markAtWord, rangeBoxes, rangeText, rangeY, wordAt, type OcrWord } from '@/lib/words'
@@ -16,16 +20,18 @@ type Props = {
 
 // A flag = a run of words, a..b in reading order.
 type Mark = { a: number; b: number; tag: string | null; text: string }
-type Step = 'camera' | 'loading' | 'reading' | 'select' | 'review'
+type Step = 'source' | 'camera' | 'phone' | 'loading' | 'reading' | 'select' | 'review'
 
 export default function FlagCapture({ bookId, lastPage, onClose, onSaved }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<HTMLCanvasElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
   const startRef = useRef(-1)
-  const [step, setStep] = useState<Step>('camera')
+  const [step, setStep] = useState<Step>('source')
   const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null)
-  const [camError, setCamError] = useState(false)
+  const [desktop] = useState(() => matchMedia('(pointer: fine)').matches)
+  const [qr, setQr] = useState('')
+  const [phoneUrl, setPhoneUrl] = useState('')
+  const [paired, setPaired] = useState(false)
   const [words, setWords] = useState<OcrWord[]>([])
   const [marks, setMarks] = useState<Mark[]>([])
   const [active, setActive] = useState(-1)
@@ -35,46 +41,48 @@ export default function FlagCapture({ bookId, lastPage, onClose, onSaved }: Prop
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // In-page camera: a frame grab makes no shutter sound, unlike the phone's camera app.
+  function shoot(p: HTMLCanvasElement) {
+    setStep('loading')
+    setPhoto(p)
+  }
+
+  // Phone mode: show a QR to the phone page and wait for a photo on the private channel.
   useEffect(() => {
-    if (step !== 'camera') return
-    let stream: MediaStream | null = null
-    let alive = true
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCamError(true)
-      return
-    }
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false })
-      .then((s) => {
-        stream = s
-        if (!alive) return s.getTracks().forEach((t) => t.stop())
-        if (videoRef.current) videoRef.current.srcObject = s
+    if (step !== 'phone') return
+    const session = captureSession()
+    const url = `${location.origin}/capture/${session}`
+    setPhoneUrl(url)
+    QRCode.toDataURL(url, { margin: 1, width: 240 }).then(setQr)
+    const add = collector()
+    let ch: RealtimeChannel | null = null
+    const ctrl = new AbortController()
+    let done = false
+    joinCapture(session, {
+      hello: (h) => {
+        setPaired(true)
+        if (h.ask && ch) say(ch, 'ping')
+      },
+      part: (p) => {
+        const data = add(p)
+        if (!data || done) return
+        done = true
+        if (ch) say(ch, 'got', { id: p.id })
+        setStep('loading')
+        dataPhoto(data)
+          .then(loadPhoto)
+          .then(setPhoto)
+          .catch(() => setError('사진을 열지 못했어요'))
+      },
+    }, ctrl.signal)
+      .then((c) => {
+        ch = c.ch
+        say(c.ch, 'ping') // a phone page already open answers with hello
       })
-      .catch(() => alive && setCamError(true))
+      .catch(() => !ctrl.signal.aborted && setError('폰 연결을 열지 못했어요'))
     return () => {
-      alive = false
-      stream?.getTracks().forEach((t) => t.stop())
+      setTimeout(() => ctrl.abort(), 1000) // let the 'got' reply leave first
     }
   }, [step])
-
-  useEffect(() => {
-    if (step !== 'camera') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return
-      e.preventDefault()
-      shoot()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
-
-  function shoot() {
-    const v = videoRef.current
-    if (!v || !v.videoWidth) return
-    setPhoto(grabFrame(v))
-    setStep('loading')
-  }
 
   function pickFile(f: File | undefined) {
     if (!f) return
@@ -173,7 +181,9 @@ export default function FlagCapture({ bookId, lastPage, onClose, onSaved }: Prop
       <header className="flex items-center gap-2 px-4 py-3 text-sm">
         <button onClick={onClose} className="px-2 py-1">취소</button>
         <span className="flex-1 text-center text-neutral-300">
-          {step === 'camera' && (camError ? '카메라를 쓸 수 없어요' : '책을 비추고 찍으세요')}
+          {step === 'source' && '사진을 어떻게 가져올까요?'}
+          {step === 'camera' && '책을 비추고 찍으세요'}
+          {step === 'phone' && (paired ? '폰과 연결됐어요. 폰에서 찍으세요' : '폰 카메라로 QR을 찍어 주세요')}
           {step === 'loading' && '사진 여는 중…'}
           {step === 'reading' && `글자 읽는 중… ${progress}%`}
           {step === 'select' && (marks.length ? `플래그 ${marks.length}개 · 탭해서 선택` : '표시할 문장을 드래그하세요')}
@@ -193,26 +203,39 @@ export default function FlagCapture({ bookId, lastPage, onClose, onSaved }: Prop
 
       {error && <p className="px-4 pb-2 text-center text-sm text-red-300">{error}</p>}
 
-      {step === 'camera' && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden">
-          {camError ? (
-            <p className="px-6 text-center text-sm text-neutral-400">카메라 권한이 없거나 카메라가 없어요. 사진을 골라 주세요.</p>
-          ) : (
-            <video ref={videoRef} autoPlay playsInline muted className="max-h-[calc(100dvh-12rem)] max-w-full" />
+      {step === 'source' && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8">
+          <button onClick={() => setStep('camera')} className="w-full max-w-xs rounded-lg bg-white py-3 font-medium text-neutral-900">
+            사진 찍기
+          </button>
+          <label className="w-full max-w-xs cursor-pointer rounded-lg bg-white/10 py-3 text-center font-medium">
+            사진 고르기
+            <input type="file" accept="image/*" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
+          </label>
+          {desktop && (
+            <button onClick={() => setStep('phone')} className="w-full max-w-xs rounded-lg bg-white/10 py-3 font-medium">
+              핸드폰으로 찍기
+            </button>
           )}
-          <div className="flex items-center gap-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <label className="cursor-pointer text-sm text-neutral-300 underline">
-              사진 고르기
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
-            </label>
-            {!camError && (
-              <button onClick={shoot} aria-label="찍기 (스페이스)" className="h-16 w-16 rounded-full border-4 border-white bg-white/20" />
-            )}
-          </div>
         </div>
       )}
 
-      <div className={`flex flex-1 items-center justify-center overflow-hidden ${step === 'review' || step === 'camera' ? 'hidden' : ''}`}>
+      {step === 'camera' && <Camera onShot={shoot} />}
+
+      {step === 'phone' && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
+          {qr && <img src={qr} alt="폰으로 열 QR 코드" width={240} height={240} className="rounded-lg bg-white" />}
+          <p className="text-sm text-neutral-400">
+            폰에서도 같은 계정으로 로그인돼 있어야 해요.
+            <br />
+            한 번 연 폰 화면은 다음에도 그대로 쓸 수 있어요.
+          </p>
+          <p className="break-all text-xs text-neutral-500">{phoneUrl}</p>
+        </div>
+      )}
+
+      <div className={`flex flex-1 items-center justify-center overflow-hidden ${step === 'review' || step === 'camera' || step === 'source' || step === 'phone' ? 'hidden' : ''}`}>
         <div
           ref={boxRef}
           onPointerDown={down}
