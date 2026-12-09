@@ -12,6 +12,7 @@ export type Book = {
   thumbnail_url: string | null
   status: BookStatus
   last_noted_at: string | null
+  page_count: number | null
   created_at: string
 }
 
@@ -32,6 +33,17 @@ export type Note = {
   z: number
   created_at: string
   updated_at: string
+}
+
+export type Flag = {
+  id: string
+  book_id: string
+  user_id: string
+  page: number
+  y: number
+  text: string
+  tag: string | null
+  created_at: string
 }
 
 export type Reflection = {

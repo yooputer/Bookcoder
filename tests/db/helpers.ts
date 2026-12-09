@@ -38,3 +38,11 @@ export async function addNote(
     .select('id')
     .single()
 }
+
+export async function addFlag(c: SupabaseClient, bookId: string, fields: Record<string, unknown> = {}) {
+  return c
+    .from('flags')
+    .insert({ book_id: bookId, page: 1, y: 50, ...fields })
+    .select()
+    .single()
+}
