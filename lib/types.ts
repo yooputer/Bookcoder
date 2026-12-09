@@ -21,7 +21,6 @@ export type Note = {
   book_id: string
   user_id: string
   color: string
-  tag: string | null
   page: number | null
   quote: string | null
   thought: string | null

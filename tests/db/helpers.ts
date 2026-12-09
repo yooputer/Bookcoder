@@ -30,7 +30,7 @@ export async function addBook(c: SupabaseClient, title = '테스트 책'): Promi
 export async function addNote(
   c: SupabaseClient,
   bookId: string,
-  fields: Record<string, unknown> = { tag: 'why' },
+  fields: Record<string, unknown> = { quote: 'q' },
 ) {
   return c
     .from('notes')

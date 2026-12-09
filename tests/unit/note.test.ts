@@ -7,8 +7,7 @@ test('MAX_NOTES is 50', () => {
 
 test('isNoteEmpty: whitespace-only text counts as empty', () => {
   expect(isNoteEmpty({ quote: '  ', thought: '' })).toBe(true)
-  expect(isNoteEmpty({ tag: null, quote: null, thought: null })).toBe(true)
-  expect(isNoteEmpty({ tag: 'why' })).toBe(false)
+  expect(isNoteEmpty({ quote: null, thought: null })).toBe(true)
   expect(isNoteEmpty({ thought: '생각' })).toBe(false)
 })
 

@@ -1,26 +1,23 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ALL_TAGS, tagLabel } from '@/lib/tags'
 import { inkFor } from '@/lib/palette'
 import type { Note } from '@/lib/types'
 
 type Props = { notes: Note[]; publicIds: Set<string>; onOpen(n: Note): void; className?: string }
 
 export default function NoteList({ notes, publicIds, onOpen, className = '' }: Props) {
-  const [tag, setTag] = useState<string | null>(null)
   const [color, setColor] = useState<string | null>(null)
   const [byPage, setByPage] = useState(false)
 
-  const usedTags = ALL_TAGS.filter((t) => notes.some((n) => n.tag === t.key))
   const usedColors = [...new Set(notes.map((n) => n.color))]
 
   const shown = useMemo(() => {
-    const list = notes.filter((n) => (!tag || n.tag === tag) && (!color || n.color === color))
+    const list = notes.filter((n) => !color || n.color === color)
     return byPage
       ? [...list].sort((a, b) => (a.page ?? Infinity) - (b.page ?? Infinity))
       : [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))
-  }, [notes, tag, color, byPage])
+  }, [notes, color, byPage])
 
   if (notes.length === 0) {
     return (
@@ -47,11 +44,6 @@ export default function NoteList({ notes, publicIds, onOpen, className = '' }: P
             style={{ background: c }}
           />
         ))}
-        {usedTags.map((t) => (
-          <button key={t.key} onClick={() => setTag(tag === t.key ? null : t.key)} className={`chip ${tag === t.key ? 'chip-on' : ''}`}>
-            {t.label}
-          </button>
-        ))}
       </div>
 
       <ul className="grid grid-cols-2 gap-3">
@@ -63,7 +55,6 @@ export default function NoteList({ notes, publicIds, onOpen, className = '' }: P
               style={{ background: n.color, color: inkFor(n.color) }}
             >
               <span className="flex items-center gap-1 text-xs font-semibold">
-                {n.tag && <span>{tagLabel(n.tag)}</span>}
                 <span className="flex-1" />
                 {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
                 {publicIds.has(n.id) && <span title="공개 중">🔗</span>}

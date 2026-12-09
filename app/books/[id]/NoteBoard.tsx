@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import Moveable from 'react-moveable'
 import { createClient } from '@/lib/supabase/client'
 import { clampRect } from '@/lib/note'
-import { tagLabel } from '@/lib/tags'
 import { inkFor } from '@/lib/palette'
 import type { Note } from '@/lib/types'
 
@@ -90,7 +89,6 @@ export default function NoteBoard({ notes, publicIds, onOpen, onSaved, className
         >
           <FitText>
             <span className="flex items-center gap-1 text-[0.85em] font-semibold">
-              {n.tag && <span className="truncate">{tagLabel(n.tag)}</span>}
               <span className="flex-1" />
               {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
               {publicIds.has(n.id) && <span title="공개 중">🔗</span>}

@@ -5,11 +5,10 @@ import { createClient } from '@supabase/supabase-js'
 import Cover from '@/app/Cover'
 import { inkFor } from '@/lib/palette'
 import { REFLECTION_FIELDS, REFLECTION_LABELS, isAnswered } from '@/lib/reflection'
-import { tagLabel } from '@/lib/tags'
 
 type PublicSummary = {
   book: { title: string; authors: string[]; thumbnail_url: string | null }
-  notes: { id: string; color: string; tag: string | null; page: number | null; quote: string | null; thought: string | null }[]
+  notes: { id: string; color: string; page: number | null; quote: string | null; thought: string | null }[]
   reflection: Partial<{
     emotions: string[]
     impressive: string | null
@@ -84,7 +83,6 @@ export default async function PublicSummaryPage({ params }: { params: Promise<{ 
               style={{ background: n.color, color: inkFor(n.color), transform: `rotate(${i % 2 ? 0.8 : -0.8}deg)` }}
             >
               <figcaption className="flex text-xs font-semibold">
-                {n.tag && tagLabel(n.tag)}
                 <span className="flex-1" />
                 {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
               </figcaption>

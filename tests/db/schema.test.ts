@@ -31,22 +31,29 @@ describe('schema, RLS, public summary', () => {
   test('empty note rejected', async () => {
     const a = await createUser()
     const book = await addBook(a)
-    const { error } = await addNote(a, book, { tag: null, quote: '  ', thought: null })
+    const { error } = await addNote(a, book, { quote: '  ', thought: null })
     expect(error).not.toBeNull()
   })
 
-  test('tag-only note accepted', async () => {
+  test('note without quote or thought rejected', async () => {
     const a = await createUser()
     const book = await addBook(a)
-    const { error } = await addNote(a, book, { tag: 'why' })
-    expect(error).toBeNull()
+    const { error } = await addNote(a, book, { quote: null, thought: ' ' })
+    expect(error).not.toBeNull()
+  })
+
+  test('notes.tag column is gone', async () => {
+    const a = await createUser()
+    const book = await addBook(a)
+    const { error } = await addNote(a, book, { quote: 'q', tag: 'why' })
+    expect(error).not.toBeNull()
   })
 
   test('51st note rejected', async () => {
     const a = await createUser()
     const book = await addBook(a)
     const rows = Array.from({ length: 50 }, () => ({
-      book_id: book, color: '#F7A8B8', tag: 'why', x: 0, y: 0, w: 9, h: 18,
+      book_id: book, color: '#F7A8B8', quote: 'q', x: 0, y: 0, w: 9, h: 18,
     }))
     const { error: e50 } = await a.from('notes').insert(rows)
     expect(e50).toBeNull()
@@ -129,7 +136,7 @@ describe('last_noted_at', () => {
   test('moving a note on the board does not count as writing in the book', async () => {
     const a = await createUser()
     const book = await addBook(a)
-    const { data: n } = await addNote(a, book, { tag: 'why' })
+    const { data: n } = await addNote(a, book, { quote: 'q' })
     const before = (await a.from('books').select('last_noted_at').eq('id', book).single()).data!.last_noted_at
     await new Promise((r) => setTimeout(r, 50))
     await a.from('notes').update({ x: 40, y: 40, z: 9, rotation: 3 }).eq('id', n!.id)

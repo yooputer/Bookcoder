@@ -5,7 +5,6 @@ import { createClient } from '@/lib/supabase/client'
 import { EMOTIONS } from '@/lib/emotions'
 import { inkFor } from '@/lib/palette'
 import { REFLECTION_LABELS, TEXT_FIELDS, type TextField } from '@/lib/reflection'
-import { tagLabel } from '@/lib/tags'
 import type { Note, Reflection } from '@/lib/types'
 
 type Draft = Pick<Reflection, 'emotions' | 'impressive' | 'tell_others' | 'remember' | 'recommend' | 'recommend_to'>
@@ -137,7 +136,6 @@ export default function ReflectForm({ bookId, initial, notes }: { bookId: string
                     style={{ background: n.color, color: inkFor(n.color) }}
                   >
                     <span className="flex gap-1 font-semibold">
-                      {n.tag && tagLabel(n.tag)}
                       <span className="flex-1" />
                       {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
                     </span>

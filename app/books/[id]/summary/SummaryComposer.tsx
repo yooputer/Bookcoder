@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { inkFor } from '@/lib/palette'
 import { REFLECTION_LABELS, TEXT_FIELDS, isAnswered, type ReflectionField } from '@/lib/reflection'
-import { tagLabel } from '@/lib/tags'
 import type { Note, Reflection, SummaryPage } from '@/lib/types'
 
 type Props = { initial: SummaryPage; notes: Note[]; reflection: Reflection | null }
@@ -166,7 +165,6 @@ function NoteChip({ n }: { n: Note }) {
   return (
     <span className="min-w-0 flex-1 rounded-sm p-2 text-xs shadow" style={{ background: n.color, color: inkFor(n.color) }}>
       <span className="flex gap-1 font-semibold">
-        {n.tag && tagLabel(n.tag)}
         <span className="flex-1" />
         {n.page && <span className="font-normal opacity-70">p.{n.page}</span>}
       </span>

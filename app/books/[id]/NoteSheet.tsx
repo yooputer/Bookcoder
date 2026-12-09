@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { isNoteEmpty, nextSlot, type Rect } from '@/lib/note'
 import type { Palette } from '@/lib/palette'
-import { TAG_GROUPS } from '@/lib/tags'
 import type { Note } from '@/lib/types'
 
 type Props = {
@@ -22,7 +21,6 @@ export default function NoteSheet({ bookId, palette, note, publicIds, existing, 
   // an edited note keeps its own color even if it was removed from the palette
   const colors = note && !palette.palette.includes(note.color) ? [note.color, ...palette.palette] : palette.palette
   const [color, setColor] = useState(note?.color ?? palette.default_color)
-  const [tag, setTag] = useState<string | null>(note?.tag ?? null)
   const [page, setPage] = useState(note?.page?.toString() ?? '')
   const [quote, setQuote] = useState(note?.quote ?? '')
   const [thought, setThought] = useState(note?.thought ?? '')
@@ -35,7 +33,7 @@ export default function NoteSheet({ bookId, palette, note, publicIds, existing, 
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const empty = isNoteEmpty({ tag, quote, thought })
+  const empty = isNoteEmpty({ quote, thought })
   const pageNum = parseInt(page, 10)
 
   async function save() {
@@ -43,7 +41,6 @@ export default function NoteSheet({ bookId, palette, note, publicIds, existing, 
     setBusy(true)
     const fields = {
       color,
-      tag,
       page: pageNum > 0 ? pageNum : null,
       quote: quote.trim() || null,
       thought: thought.trim() || null,
@@ -95,23 +92,6 @@ export default function NoteSheet({ bookId, palette, note, publicIds, existing, 
           ))}
         </div>
 
-        <div className="flex flex-col gap-2">
-          {TAG_GROUPS.map((g) => (
-            <div key={g.key} className="flex flex-wrap gap-2">
-              {g.tags.map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setTag(tag === t.key ? null : t.key)}
-                  aria-pressed={tag === t.key}
-                  className={`chip ${tag === t.key ? 'chip-on' : ''}`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-
         <input
           value={page}
           onChange={(e) => setPage(e.target.value.replace(/\D/g, ''))}
@@ -119,8 +99,8 @@ export default function NoteSheet({ bookId, palette, note, publicIds, existing, 
           placeholder="페이지 (선택)"
           className="input w-32"
         />
-        <textarea value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="책 속 문장 (선택)" rows={2} className="input" />
-        <textarea value={thought} onChange={(e) => setThought(e.target.value)} placeholder="내 생각 (선택)" rows={2} className="input" />
+        <textarea value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="책 속 문장" rows={2} className="input" />
+        <textarea value={thought} onChange={(e) => setThought(e.target.value)} placeholder="내 생각" rows={2} className="input" />
 
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2">

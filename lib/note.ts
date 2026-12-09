@@ -2,8 +2,8 @@ export const MAX_NOTES = 50
 
 export type Rect = { x: number; y: number; w: number; h: number }
 
-export function isNoteEmpty(n: { tag?: string | null; quote?: string | null; thought?: string | null }): boolean {
-  return !n.tag && !n.quote?.trim() && !n.thought?.trim()
+export function isNoteEmpty(n: { quote?: string | null; thought?: string | null }): boolean {
+  return !n.quote?.trim() && !n.thought?.trim()
 }
 
 // Board is a 10 x 5 grid of cells (10% x 20%), one cell per note at most 50.
