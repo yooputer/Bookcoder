@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { loadPhoto, readPage } from '@/lib/ocr'
+import { grabFrame, loadPhoto, readPage } from '@/lib/ocr'
 import { TAG_GROUPS, tagLabel } from '@/lib/tags'
 import type { Flag } from '@/lib/types'
 import { markAtWord, rangeBoxes, rangeText, rangeY, wordAt, type OcrWord } from '@/lib/words'
 
 type Props = {
   bookId: string
-  file: File
   lastPage: number | null
   onClose(): void
   onSaved(flags: Flag[]): void
@@ -17,13 +16,16 @@ type Props = {
 
 // A flag = a run of words, a..b in reading order.
 type Mark = { a: number; b: number; tag: string | null; text: string }
-type Step = 'loading' | 'reading' | 'select' | 'review'
+type Step = 'camera' | 'loading' | 'reading' | 'select' | 'review'
 
-export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }: Props) {
+export default function FlagCapture({ bookId, lastPage, onClose, onSaved }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<HTMLCanvasElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const startRef = useRef(-1)
-  const [step, setStep] = useState<Step>('loading')
+  const [step, setStep] = useState<Step>('camera')
+  const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null)
+  const [camError, setCamError] = useState(false)
   const [words, setWords] = useState<OcrWord[]>([])
   const [marks, setMarks] = useState<Mark[]>([])
   const [active, setActive] = useState(-1)
@@ -33,13 +35,62 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // In-page camera: a frame grab makes no shutter sound, unlike the phone's camera app.
   useEffect(() => {
+    if (step !== 'camera') return
+    let stream: MediaStream | null = null
+    let alive = true
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamError(true)
+      return
+    }
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false })
+      .then((s) => {
+        stream = s
+        if (!alive) return s.getTracks().forEach((t) => t.stop())
+        if (videoRef.current) videoRef.current.srcObject = s
+      })
+      .catch(() => alive && setCamError(true))
+    return () => {
+      alive = false
+      stream?.getTracks().forEach((t) => t.stop())
+    }
+  }, [step])
+
+  useEffect(() => {
+    if (step !== 'camera') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return
+      e.preventDefault()
+      shoot()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  function shoot() {
+    const v = videoRef.current
+    if (!v || !v.videoWidth) return
+    setPhoto(grabFrame(v))
+    setStep('loading')
+  }
+
+  function pickFile(f: File | undefined) {
+    if (!f) return
+    setStep('loading')
+    loadPhoto(f)
+      .then(setPhoto)
+      .catch(() => setError('사진을 열지 못했어요'))
+  }
+
+  useEffect(() => {
+    if (!photo) return
     const ctrl = new AbortController()
     ;(async () => {
       try {
-        const photo = await loadPhoto(file)
         const view = viewRef.current
-        if (ctrl.signal.aborted || !view) return
+        if (!view) return
         view.width = photo.width
         view.height = photo.height
         view.getContext('2d')!.drawImage(photo, 0, 0)
@@ -55,7 +106,7 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
       }
     })()
     return () => ctrl.abort()
-  }, [file])
+  }, [photo])
 
   function wordUnder(e: React.PointerEvent) {
     const r = boxRef.current!.getBoundingClientRect()
@@ -122,6 +173,7 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
       <header className="flex items-center gap-2 px-4 py-3 text-sm">
         <button onClick={onClose} className="px-2 py-1">취소</button>
         <span className="flex-1 text-center text-neutral-300">
+          {step === 'camera' && (camError ? '카메라를 쓸 수 없어요' : '책을 비추고 찍으세요')}
           {step === 'loading' && '사진 여는 중…'}
           {step === 'reading' && `글자 읽는 중… ${progress}%`}
           {step === 'select' && (marks.length ? `플래그 ${marks.length}개 · 탭해서 선택` : '표시할 문장을 드래그하세요')}
@@ -141,7 +193,26 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
 
       {error && <p className="px-4 pb-2 text-center text-sm text-red-300">{error}</p>}
 
-      <div className={`flex flex-1 items-center justify-center overflow-hidden ${step === 'review' ? 'hidden' : ''}`}>
+      {step === 'camera' && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden">
+          {camError ? (
+            <p className="px-6 text-center text-sm text-neutral-400">카메라 권한이 없거나 카메라가 없어요. 사진을 골라 주세요.</p>
+          ) : (
+            <video ref={videoRef} autoPlay playsInline muted className="max-h-[calc(100dvh-12rem)] max-w-full" />
+          )}
+          <div className="flex items-center gap-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <label className="cursor-pointer text-sm text-neutral-300 underline">
+              사진 고르기
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
+            </label>
+            {!camError && (
+              <button onClick={shoot} aria-label="찍기 (스페이스)" className="h-16 w-16 rounded-full border-4 border-white bg-white/20" />
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className={`flex flex-1 items-center justify-center overflow-hidden ${step === 'review' || step === 'camera' ? 'hidden' : ''}`}>
         <div
           ref={boxRef}
           onPointerDown={down}
@@ -153,7 +224,7 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
         >
           <canvas
             ref={viewRef}
-            className={`block max-h-[calc(100dvh-10rem)] max-w-full ${step === 'reading' ? 'opacity-60' : ''} ${step === 'loading' ? 'hidden' : ''}`}
+            className={`block max-h-[calc(100dvh-10rem)] max-w-full ${step === 'reading' ? 'opacity-60' : ''} ${photo ? '' : 'hidden'}`}
           />
           {step === 'select' &&
             words.map((w, i) => (

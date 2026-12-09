@@ -22,7 +22,7 @@ export default function BookView({ book, initialNotes, initialFlags, palette, pu
   const [notes, setNotes] = useState(initialNotes)
   const [status, setStatus] = useState(book.status)
   const [flags, setFlags] = useState(initialFlags)
-  const [photo, setPhoto] = useState<File | null>(null)
+  const [capturing, setCapturing] = useState(false)
   const [view, setView] = useState<'notes' | 'flags'>('notes')
   const [pageCount, setPageCount] = useState(book.page_count)
   const [openFlag, setOpenFlag] = useState<Flag | null>(null)
@@ -96,28 +96,18 @@ export default function BookView({ book, initialNotes, initialFlags, palette, pu
           +
         </button>
       )}
-      <label
+      <button
+        onClick={() => setCapturing(true)}
         aria-label="사진으로 플래그 붙이기"
         className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] ${view === 'notes' ? 'right-24' : 'right-6'} z-30 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-white text-2xl shadow-lg ring-1 ring-neutral-200`}
       >
         📷
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => {
-            setPhoto(e.target.files?.[0] ?? null)
-            e.target.value = ''
-          }}
-        />
-      </label>
-      {photo && (
+      </button>
+      {capturing && (
         <FlagCapture
           bookId={book.id}
-          file={photo}
           lastPage={lastPage}
-          onClose={() => setPhoto(null)}
+          onClose={() => setCapturing(false)}
           onSaved={(fs) => setFlags((x) => [...x, ...fs])}
         />
       )}
