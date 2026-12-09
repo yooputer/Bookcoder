@@ -7,17 +7,21 @@ import Cover from '@/app/Cover'
 import { createClient } from '@/lib/supabase/client'
 import { MAX_NOTES } from '@/lib/note'
 import type { Palette } from '@/lib/palette'
-import type { Book, Note } from '@/lib/types'
+import type { Book, Flag, Note } from '@/lib/types'
+import FlagCapture from './FlagCapture'
 import NoteBoard from './NoteBoard'
 import NoteList from './NoteList'
 import NoteSheet from './NoteSheet'
 
-type Props = { book: Book; initialNotes: Note[]; palette: Palette; publicIds: string[] }
+type Props = { book: Book; initialNotes: Note[]; initialFlags: Flag[]; palette: Palette; publicIds: string[] }
 
-export default function BookView({ book, initialNotes, palette, publicIds }: Props) {
+export default function BookView({ book, initialNotes, initialFlags, palette, publicIds }: Props) {
   const router = useRouter()
   const [notes, setNotes] = useState(initialNotes)
   const [status, setStatus] = useState(book.status)
+  const [flags, setFlags] = useState(initialFlags)
+  const [photo, setPhoto] = useState<File | null>(null)
+  const lastPage = flags.reduce<Flag | null>((a, f) => (!a || f.created_at > a.created_at ? f : a), null)?.page ?? null
   // undefined = closed, null = new note, Note = editing
   const [editing, setEditing] = useState<Note | null | undefined>(undefined)
   const full = notes.length >= MAX_NOTES
@@ -64,6 +68,31 @@ export default function BookView({ book, initialNotes, palette, publicIds }: Pro
       >
         +
       </button>
+      <label
+        aria-label="사진으로 플래그 붙이기"
+        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-24 z-30 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-white text-2xl shadow-lg ring-1 ring-neutral-200"
+      >
+        📷
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            setPhoto(e.target.files?.[0] ?? null)
+            e.target.value = ''
+          }}
+        />
+      </label>
+      {photo && (
+        <FlagCapture
+          bookId={book.id}
+          file={photo}
+          lastPage={lastPage}
+          onClose={() => setPhoto(null)}
+          onSaved={(fs) => setFlags((x) => [...x, ...fs])}
+        />
+      )}
       {full && (
         <p className="fixed bottom-24 right-6 z-30 rounded bg-neutral-800 px-2 py-1 text-xs text-white">50장이 최대예요</p>
       )}
