@@ -155,6 +155,14 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
             ref={viewRef}
             className={`block max-h-[calc(100dvh-10rem)] max-w-full ${step === 'reading' ? 'opacity-60' : ''} ${step === 'loading' ? 'hidden' : ''}`}
           />
+          {step === 'select' &&
+            words.map((w, i) => (
+              <div
+                key={`w${i}`}
+                className="pointer-events-none absolute rounded-sm border border-emerald-500/50 bg-emerald-400/10"
+                style={{ left: pct(w.x), top: pct(w.y), width: pct(w.w), height: pct(w.h) }}
+              />
+            ))}
           {marks.flatMap((m, i) =>
             rangeBoxes(words, m.a, m.b).map((r, k) => (
               <div
