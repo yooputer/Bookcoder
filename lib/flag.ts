@@ -46,3 +46,12 @@ export function normalizeRegion(x1: number, y1: number, x2: number, y2: number):
   const [t, b] = [clamp(Math.min(y1, y2), 0, 100), clamp(Math.max(y1, y2), 0, 100)]
   return { x: l, y: t, w: r - l, h: b - t }
 }
+
+// Topmost (last drawn) region containing the point, or -1.
+export function markAt(regions: Region[], x: number, y: number): number {
+  for (let i = regions.length - 1; i >= 0; i--) {
+    const r = regions[i]
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i
+  }
+  return -1
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { isTinyRegion, normalizeRegion, regionY, type Region } from '@/lib/flag'
+import { isTinyRegion, markAt, normalizeRegion, regionY, type Region } from '@/lib/flag'
 import { loadPhoto, recognize } from '@/lib/ocr'
 import { TAG_GROUPS, tagLabel } from '@/lib/tags'
 import type { Flag } from '@/lib/types'
@@ -69,13 +69,22 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
     setDraft(normalizeRegion(s.x, s.y, p.x, p.y))
   }
 
-  function up() {
-    const r = draft
+  // A drag draws a new mark (even inside an existing one); a tap selects the mark under it.
+  function up(e: React.PointerEvent) {
+    const s = startRef.current
     startRef.current = null
     setDraft(null)
-    if (!r || isTinyRegion(r)) return
+    if (!s) return
+    const p = pct(e)
+    const r = normalizeRegion(s.x, s.y, p.x, p.y)
+    if (isTinyRegion(r)) return setActive(markAt(marks, p.x, p.y))
     setMarks((m) => [...m, { ...r, tag: null, text: '' }])
     setActive(marks.length)
+  }
+
+  function cancel() {
+    startRef.current = null
+    setDraft(null)
   }
 
   function remove(i: number) {
@@ -120,7 +129,7 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
       <header className="flex items-center gap-2 px-4 py-3 text-sm">
         <button onClick={onClose} className="px-2 py-1">취소</button>
         <span className="flex-1 text-center text-neutral-300">
-          {step === 'drag' && (marks.length ? `플래그 ${marks.length}개 · 탭하면 삭제` : '표시할 곳을 드래그하세요')}
+          {step === 'drag' && (marks.length ? `플래그 ${marks.length}개 · 탭해서 선택` : '표시할 곳을 드래그하세요')}
           {step === 'reading' && (progress[1] ? `글자 읽는 중… ${progress[0]}/${progress[1]}` : '글자 인식 준비 중…')}
           {step === 'review' && '확인하고 저장하세요'}
         </span>
@@ -144,22 +153,29 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={up}
+            onPointerCancel={cancel}
             className="relative touch-none"
           >
             <canvas ref={viewRef} className={`block max-h-[calc(100dvh-10rem)] max-w-full select-none ${step === 'loading' ? 'hidden' : ''}`} />
             {step === 'loading' && !error && <p className="p-8 text-neutral-400">사진 여는 중…</p>}
             {marks.map((m, i) => (
-              <button
+              <div
                 key={i}
-                aria-label={`플래그 ${i + 1} 삭제`}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => step === 'drag' && remove(i)}
-                className={`absolute border-2 ${i === active ? 'border-yellow-300 bg-yellow-300/25' : 'border-sky-300 bg-sky-300/20'}`}
+                className={`pointer-events-none absolute border-2 ${i === active ? 'border-yellow-300 bg-yellow-300/25' : 'border-sky-300 bg-sky-300/20'}`}
                 style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%` }}
               >
                 {m.tag && <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-black/70 px-1 text-xs">{tagLabel(m.tag)}</span>}
-              </button>
+                {i === active && step === 'drag' && (
+                  <button
+                    aria-label={`플래그 ${i + 1} 삭제`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => remove(i)}
+                    className="pointer-events-auto absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full bg-black text-sm text-white"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             ))}
             {draft && (
               <div

@@ -40,6 +40,16 @@ Supabase 대시보드 › Authentication › Users › **Add user** › Create n
    (서비스 롤 키는 Vercel 에 넣지 않음)
 5. Kakao Developers › 앱 › 플랫폼 › Web 에 Vercel 도메인 등록
 
+## 운영 DB 업데이트 — 플래그 출시 (0003 + 0004)
+
+`db push` 는 대기 중인 마이그레이션을 **전부** 적용해요. `0004_drop_note_tags.sql` 은 태그만 있는 포스트잇을 지우고 `notes.tag` 를 없애며, **되돌릴 수 없어요.** 반드시 백업 먼저:
+
+```bash
+npx supabase db dump --db-url "<운영 Session pooler URL>" --data-only -s public -f notes-backup-$(date +%F).sql
+```
+
+백업 파일이 비어 있지 않은지 확인한 뒤 `npx supabase db push --remote "<운영 Session pooler URL>"`, 그다음 Vercel 배포.
+
 ## 폰 홈 화면에 추가
 
 - iPhone Safari: 공유 › **홈 화면에 추가**
