@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { isTinyRegion, markAt, normalizeRegion, regionY, type Region } from '@/lib/flag'
-import { loadPhoto, recognize } from '@/lib/ocr'
+import { loadPhoto, readPage } from '@/lib/ocr'
 import { TAG_GROUPS, tagLabel } from '@/lib/tags'
 import type { Flag } from '@/lib/types'
+import { markAtWord, rangeBoxes, rangeText, rangeY, wordAt, type OcrWord } from '@/lib/words'
 
 type Props = {
   bookId: string
@@ -15,75 +15,80 @@ type Props = {
   onSaved(flags: Flag[]): void
 }
 
-type Mark = Region & { tag: string | null; text: string }
-type Step = 'loading' | 'drag' | 'reading' | 'review'
+// A flag = a run of words, a..b in reading order.
+type Mark = { a: number; b: number; tag: string | null; text: string }
+type Step = 'loading' | 'reading' | 'select' | 'review'
 
 export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<HTMLCanvasElement>(null)
-  const photoRef = useRef<HTMLCanvasElement | null>(null)
-  const startRef = useRef<{ x: number; y: number } | null>(null)
+  const startRef = useRef(-1)
   const [step, setStep] = useState<Step>('loading')
+  const [words, setWords] = useState<OcrWord[]>([])
   const [marks, setMarks] = useState<Mark[]>([])
   const [active, setActive] = useState(-1)
-  const [draft, setDraft] = useState<Region | null>(null)
-  const [progress, setProgress] = useState([0, 0])
+  const [draft, setDraft] = useState<{ a: number; b: number } | null>(null)
+  const [progress, setProgress] = useState(0)
   const [page, setPage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    let alive = true
-    loadPhoto(file)
-      .then((photo) => {
+    const ctrl = new AbortController()
+    ;(async () => {
+      try {
+        const photo = await loadPhoto(file)
         const view = viewRef.current
-        if (!alive || !view) return
-        photoRef.current = photo
+        if (ctrl.signal.aborted || !view) return
         view.width = photo.width
         view.height = photo.height
         view.getContext('2d')!.drawImage(photo, 0, 0)
-        setStep('drag')
-      })
-      .catch(() => alive && setError('사진을 열지 못했어요'))
-    return () => {
-      alive = false
-      photoRef.current = null
-    }
+        setStep('reading')
+        const r = await readPage(photo, setProgress, ctrl.signal)
+        if (ctrl.signal.aborted) return
+        setWords(r.words)
+        setPage(r.page?.toString() ?? '')
+        if (!r.words.length) setError('글자를 찾지 못했어요. 더 밝고 반듯하게 찍어 보세요')
+        setStep('select')
+      } catch {
+        if (!ctrl.signal.aborted) setError('사진을 읽지 못했어요')
+      }
+    })()
+    return () => ctrl.abort()
   }, [file])
 
-  function pct(e: React.PointerEvent) {
+  function wordUnder(e: React.PointerEvent) {
     const r = boxRef.current!.getBoundingClientRect()
-    return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }
+    return wordAt(words, ((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100)
   }
 
   function down(e: React.PointerEvent) {
-    if (step !== 'drag') return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    startRef.current = pct(e)
+    if (step !== 'select' || !e.isPrimary) return
+    startRef.current = wordUnder(e)
+    if (startRef.current >= 0) e.currentTarget.setPointerCapture(e.pointerId)
   }
 
   function move(e: React.PointerEvent) {
-    const s = startRef.current
-    if (!s) return
-    const p = pct(e)
-    setDraft(normalizeRegion(s.x, s.y, p.x, p.y))
+    const a = startRef.current
+    if (a < 0) return
+    const b = wordUnder(e)
+    if (b >= 0 && (draft || b !== a)) setDraft({ a, b })
   }
 
-  // A drag draws a new mark (even inside an existing one); a tap selects the mark under it.
-  function up(e: React.PointerEvent) {
-    const s = startRef.current
-    startRef.current = null
+  // A drag over words makes a flag; a tap on a highlighted word selects its flag.
+  function up() {
+    const a = startRef.current
+    startRef.current = -1
+    const d = draft
     setDraft(null)
-    if (!s) return
-    const p = pct(e)
-    const r = normalizeRegion(s.x, s.y, p.x, p.y)
-    if (isTinyRegion(r)) return setActive(markAt(marks, p.x, p.y))
-    setMarks((m) => [...m, { ...r, tag: null, text: '' }])
+    if (a < 0) return setActive(-1)
+    if (!d) return setActive(markAtWord(marks, a))
+    setMarks((m) => [...m, { a: d.a, b: d.b, tag: null, text: rangeText(words, d.a, d.b) }])
     setActive(marks.length)
   }
 
-  function cancel() {
-    startRef.current = null
+  function cancelDrag() {
+    startRef.current = -1
     setDraft(null)
   }
 
@@ -96,27 +101,12 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
     setMarks((m) => m.map((x, j) => (j === active ? { ...x, tag: x.tag === tag ? null : tag } : x)))
   }
 
-  async function read() {
-    if (!photoRef.current) return
-    setError('')
-    setStep('reading')
-    try {
-      const { texts, page } = await recognize(photoRef.current, marks, (d, t) => setProgress([d, t]))
-      setMarks((m) => m.map((x, i) => ({ ...x, text: texts[i] ?? '' })))
-      setPage(page?.toString() ?? '')
-      setStep('review')
-    } catch {
-      setError('글자 인식에 실패했어요')
-      setStep('drag')
-    }
-  }
-
   const pageNum = parseInt(page, 10)
 
   async function save() {
     if (!(pageNum > 0) || busy) return
     setBusy(true)
-    const rows = marks.map((m) => ({ book_id: bookId, page: pageNum, y: regionY(m), text: m.text.trim(), tag: m.tag }))
+    const rows = marks.map((m) => ({ book_id: bookId, page: pageNum, y: rangeY(words, m.a, m.b), text: m.text.trim(), tag: m.tag }))
     const { data, error } = await createClient().from('flags').insert(rows).select('*')
     setBusy(false)
     if (error) return setError('저장하지 못했어요')
@@ -124,17 +114,21 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
     onClose()
   }
 
+  const pct = (v: number) => `${v}%`
+  const activeBox = active >= 0 && marks[active] ? rangeBoxes(words, marks[active].a, marks[active].b)[0] : null
+
   return (
     <div role="dialog" aria-label="플래그 붙이기" className="fixed inset-0 z-50 flex flex-col bg-neutral-900 text-white">
       <header className="flex items-center gap-2 px-4 py-3 text-sm">
         <button onClick={onClose} className="px-2 py-1">취소</button>
         <span className="flex-1 text-center text-neutral-300">
-          {step === 'drag' && (marks.length ? `플래그 ${marks.length}개 · 탭해서 선택` : '표시할 곳을 드래그하세요')}
-          {step === 'reading' && (progress[1] ? `글자 읽는 중… ${progress[0]}/${progress[1]}` : '글자 인식 준비 중…')}
+          {step === 'loading' && '사진 여는 중…'}
+          {step === 'reading' && `글자 읽는 중… ${progress}%`}
+          {step === 'select' && (marks.length ? `플래그 ${marks.length}개 · 탭해서 선택` : '표시할 문장을 드래그하세요')}
           {step === 'review' && '확인하고 저장하세요'}
         </span>
-        {step === 'drag' && (
-          <button onClick={read} disabled={!marks.length} className="rounded bg-white px-3 py-1 font-medium text-neutral-900 disabled:opacity-30">
+        {step === 'select' && (
+          <button onClick={() => setStep('review')} disabled={!marks.length} className="rounded bg-white px-3 py-1 font-medium text-neutral-900 disabled:opacity-30">
             완료
           </button>
         )}
@@ -148,43 +142,54 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
       {error && <p className="px-4 pb-2 text-center text-sm text-red-300">{error}</p>}
 
       <div className={`flex flex-1 items-center justify-center overflow-hidden ${step === 'review' ? 'hidden' : ''}`}>
-          <div
-            ref={boxRef}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={cancel}
-            className="relative touch-none"
-          >
-            <canvas ref={viewRef} className={`block max-h-[calc(100dvh-10rem)] max-w-full select-none ${step === 'loading' ? 'hidden' : ''}`} />
-            {step === 'loading' && !error && <p className="p-8 text-neutral-400">사진 여는 중…</p>}
-            {marks.map((m, i) => (
+        <div
+          ref={boxRef}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={cancelDrag}
+          className="relative select-none"
+          style={{ touchAction: 'pinch-zoom' }}
+        >
+          <canvas
+            ref={viewRef}
+            className={`block max-h-[calc(100dvh-10rem)] max-w-full ${step === 'reading' ? 'opacity-60' : ''} ${step === 'loading' ? 'hidden' : ''}`}
+          />
+          {marks.flatMap((m, i) =>
+            rangeBoxes(words, m.a, m.b).map((r, k) => (
               <div
-                key={i}
-                className={`pointer-events-none absolute border-2 ${i === active ? 'border-yellow-300 bg-yellow-300/25' : 'border-sky-300 bg-sky-300/20'}`}
-                style={{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.w}%`, height: `${m.h}%` }}
+                key={`${i}-${k}`}
+                className={`pointer-events-none absolute rounded-sm ${i === active ? 'bg-yellow-300/50' : 'bg-sky-300/40'}`}
+                style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }}
               >
-                {m.tag && <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-black/70 px-1 text-xs">{tagLabel(m.tag)}</span>}
-                {i === active && step === 'drag' && (
-                  <button
-                    aria-label={`플래그 ${i + 1} 삭제`}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => remove(i)}
-                    className="pointer-events-auto absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full bg-black text-sm text-white"
-                  >
-                    ✕
-                  </button>
+                {k === 0 && m.tag && (
+                  <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-black/70 px-1 text-xs text-white">{tagLabel(m.tag)}</span>
                 )}
               </div>
-            ))}
-            {draft && (
+            )),
+          )}
+          {draft &&
+            rangeBoxes(words, draft.a, draft.b).map((r, k) => (
               <div
-                className="pointer-events-none absolute border-2 border-dashed border-white"
-                style={{ left: `${draft.x}%`, top: `${draft.y}%`, width: `${draft.w}%`, height: `${draft.h}%` }}
+                key={k}
+                className="pointer-events-none absolute rounded-sm bg-yellow-200/50"
+                style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }}
               />
-            )}
-          </div>
+            ))}
+          {activeBox && step === 'select' && (
+            <button
+              aria-label={`플래그 ${active + 1} 삭제`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => remove(active)}
+              className="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-full items-center justify-center rounded-full bg-black text-sm text-white"
+              style={{ left: pct(activeBox.x), top: pct(activeBox.y) }}
+            >
+              ✕
+            </button>
+          )}
         </div>
+      </div>
+
       {step === 'review' && (
         <div className="flex-1 overflow-y-auto bg-white px-4 py-4 text-neutral-900">
           <label className="mb-4 flex items-center gap-2 text-sm">
@@ -205,17 +210,17 @@ export default function FlagCapture({ bookId, file, lastPage, onClose, onSaved }
                 <textarea
                   value={m.text}
                   onChange={(e) => setMarks((ms) => ms.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                  placeholder="인식된 글자가 없어요 (비워 둬도 돼요)"
                   rows={3}
                   className="input"
                 />
               </li>
             ))}
           </ol>
+          <button onClick={() => setStep('select')} className="btn mt-4">← 더 표시하기</button>
         </div>
       )}
 
-      {step === 'drag' && active >= 0 && marks[active] && (
+      {step === 'select' && active >= 0 && marks[active] && (
         <div className="flex gap-2 overflow-x-auto px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {TAG_GROUPS.flatMap((g) => g.tags).map((t) => (
             <button

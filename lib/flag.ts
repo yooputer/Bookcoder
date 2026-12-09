@@ -29,29 +29,3 @@ export function groupCounts(flags: { tag: string | null }[]): Record<FlagGroup, 
   for (const f of flags) counts[tagGroup(f.tag)]++
   return counts
 }
-
-// Region on the photo, in % of its width/height.
-export type Region = { x: number; y: number; w: number; h: number }
-
-export function isTinyRegion(r: Region): boolean {
-  return r.w < 3 || r.h < 1.5
-}
-
-export function regionY(r: Region): number {
-  return clamp(r.y + r.h / 2, 0, 100)
-}
-
-export function normalizeRegion(x1: number, y1: number, x2: number, y2: number): Region {
-  const [l, r] = [clamp(Math.min(x1, x2), 0, 100), clamp(Math.max(x1, x2), 0, 100)]
-  const [t, b] = [clamp(Math.min(y1, y2), 0, 100), clamp(Math.max(y1, y2), 0, 100)]
-  return { x: l, y: t, w: r - l, h: b - t }
-}
-
-// Topmost (last drawn) region containing the point, or -1.
-export function markAt(regions: Region[], x: number, y: number): number {
-  for (let i = regions.length - 1; i >= 0; i--) {
-    const r = regions[i]
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i
-  }
-  return -1
-}
